@@ -1,7 +1,7 @@
 name: CDK CI
 
 # Pull requests into main: build and show the plan.
-# Pushes to main (merges): build, plan, deploy after approval, clear the cache.
+# Pushes to main (merges): build, plan, deploy after approval.
 on:
   push:
     branches:
@@ -77,8 +77,6 @@ jobs:
       id-token: write
       contents: read
     environment: staging
-    outputs:
-      distribution_id: ${{ steps.outputs.outputs.distribution_id }}
     env:
       DEPLOY_ENV: staging
     steps:
@@ -96,33 +94,4 @@ jobs:
         run: npm ci
 
       - name: Run CDK deploy
-        run: npx cdk deploy --all --require-approval never --outputs-file cdk-outputs.json
-
-      - name: Read CloudFront distribution ID
-        id: outputs
-        run: |
-          id=$(jq -er '."SiteIacStack-staging".DistributionId' cdk-outputs.json)
-          echo "distribution_id=$id" >> "$GITHUB_OUTPUT"
-
-  invalidate-cache-staging:
-    needs: deploy-staging
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-    steps:
-      - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT }}:role/cicd_deploy
-          aws-region: ${{ env.AWS_REGION }}
-          role-duration-seconds: 1200
-
-      - name: Clear CloudFront cache
-        env:
-          DISTRIBUTION_ID: ${{ needs.deploy-staging.outputs.distribution_id }}
-        run: |
-          id=$(aws cloudfront create-invalidation \
-            --distribution-id "$DISTRIBUTION_ID" --paths "/*" \
-            --query Invalidation.Id --output text)
-          aws cloudfront wait invalidation-completed \
-            --distribution-id "$DISTRIBUTION_ID" --id "$id"
+        run: npx cdk deploy --all --require-approval never
