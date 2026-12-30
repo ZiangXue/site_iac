@@ -1,11 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text x='50%' y='50%' font-family='Helvetica,Arial,sans-serif' font-weight='bold' font-size='35' text-anchor='middle' dominant-baseline='middle' fill='%23000000'>z</text></svg>">
-
-
-
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ziangxue:site</title>
@@ -14,18 +10,27 @@
     :root {
       --bg: #181818;
       --fg: #f7f7f5;
-      --hero-size: 100px;
-      --e-offset: 0px;
+      --muted: #9a9a96;
+      --font: Helvetica, Arial, sans-serif;
+
+      --pad: clamp(20px, 3vw, 56px);
+      --info-size: clamp(16px, 1.55vw, 30px);
+
+      /* name-svg:begin (written by tools/make_name_svg.py) */
+      --name-row: 0.61796;   /* row height / column width */
+      --name-gap: -0.00309;   /* row gap / column width */
+      --name-h: 2.47891;     /* svg height / column width */
+      /* name-svg:end */
+
+      /* fixed name width; only shrinks on screens too short to show all of it */
+      --col: min(200px, calc(90vh / var(--name-h)));
+      --logo: 180px;         /* fixed logo width on phones */
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
-    html,
-    body {
+    html, body {
       margin: 0;
-      width: 100%;
       height: 100%;
       background: var(--bg);
       color: var(--fg);
@@ -33,108 +38,139 @@
 
     body {
       overflow: hidden;
-      font-family: Helvetica, Arial, sans-serif;
-      font-weight: 700;
+      font-family: var(--font);
     }
 
     .page {
-      position: relative;
+      display: grid;
+      grid-template-columns: var(--col) 1fr;
+      grid-template-rows: minmax(0, 1fr);   /* never taller than the screen */
       width: 100vw;
       height: 100vh;
-      overflow: hidden;
-      background: var(--bg);
+      height: 100dvh;
     }
 
+    /* ---------- name column ---------- */
 
-    /*
-      Information remains in a separate lower area and does not overlap
-      the large typography.
-    */
+    .name {
+      margin: 0;                          /* no padding: the name touches the top edge */
+      border-right: 1px solid var(--fg);
+    }
+
+    .name img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* ---------- info column ---------- */
+
+    /* links, bio, projects; the column scrolls if it gets too tall */
     .info {
-      position: absolute;
-      z-index: 5;
-      left: 61vw;
-      bottom: 3vh;
-      width: 40vw;
-
-      font-family: Helvetica, Arial, sans-serif;
-      font-size: 2vw;
+      display: flex;
+      flex-direction: column;
+      gap: 2em;
+      min-height: 0;
+      overflow-y: auto;
+      padding: var(--pad) var(--pad) var(--pad) calc(var(--pad) * 1.2);
+      font-size: var(--info-size);
       font-weight: 500;
       font-style: italic;
-      line-height: 1.18;
       letter-spacing: -0.025em;
+    }
+
+    .links {
+      display: grid;
+      gap: 0.35em;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .info a {
+      display: inline-block;
+      margin-top: -0.06em;            /* lift cap height to the row's top edge */
+      line-height: 1;
       color: var(--fg);
+      text-decoration: underline;
+      text-decoration-thickness: 0.06em;
+      text-underline-offset: 0.14em;
     }
 
-    .info .title {
-      margin-bottom: 15px;
+    .info a:hover,
+    .info a:focus-visible {
+      background: var(--fg);
+      color: var(--bg);
+      text-decoration: none;
+      outline: none;
     }
 
-    .info .title a {
-      color: inherit;
+    .projects h2 {
+      margin: 0 0 1em;
+      font: inherit;
+      line-height: 1;
+      color: var(--muted);
     }
 
-    .logo {
-      position: absolute;
-      right: 0;
-      top: 0;
-      width: 100vw;
-      height: auto;
-      z-index: 6;
+    .projects ul {
+      display: grid;
+      gap: 1.2em;
+      margin: 0;
+      padding: 0;
+      list-style: none;
     }
 
-    .info .gap {
-      height: 13px;
+    .projects p {
+      max-width: 30em;
+      margin: 0.35em 0 0;
+      line-height: 1.25;
+      color: var(--muted);
     }
 
-    @media (orientation: portrait) {
-      .info {
-        left: 21vw;
-        bottom: 20vh;
-        width: 60vw;
-        font-size: 4vw;
+    .details {
+      line-height: 1.25;
+      color: var(--muted);
+    }
+
+    .details p { margin: 0; }
+
+    /* ---------- phones (keep in sync with <source media>): sticky logo.svg on top, content scrolls below ---------- */
+
+    @media (max-width: 600px) and (orientation: portrait) {
+      :root { --info-size: clamp(16px, 4.4vw, 30px); }
+
+      html, body { height: auto; }
+      body { overflow: visible; }
+
+      /* flex, not grid: a sticky grid item can't leave its own row */
+      .page {
+        display: flex;
+        flex-direction: column;
+        width: auto;
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
       }
-    }
 
-    /* On very wide screens, split the info panel into two columns */
-    @media (min-aspect-ratio: 144/100) {
-        .info {
-          left: 21vw;
-          width: 80vw;
-          bottom: 1vh;
-          display: grid;
-          grid-template-columns: min-content 1fr;
-          gap: 1vw 4vw;
-          align-items: start;
-        }
+      .name {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        padding-bottom: var(--pad);
+        border-right: 0;
+        border-bottom: 1px solid var(--fg);
+        background: var(--bg);            /* content scrolls underneath */
+      }
 
-        /* Keep title and gap in the left column */
-        .info .title {
-          grid-column: 1;
-          break-inside: avoid-column;
-          -webkit-column-break-inside: avoid;
-          page-break-inside: avoid;
-        }
+      .name img {
+        width: var(--logo);
+        margin-left: auto;                /* flush right */
+      }
 
-         .info .gap {
-          grid-column: 1;
-          break-inside: avoid-column;
-          -webkit-column-break-inside: avoid;
-          page-break-inside: avoid;
-        }
-
-        .info .details {
-          grid-column: 2;
-          grid-row: 1;
-          /* column-count: 1; */
-        }
-
-        /* Prevent individual detail items from splitting */
-        .info .details > div {
-          /* break-inside: avoid-column; */
-          -webkit-column-break-inside: avoid;
-          page-break-inside: avoid;
-        }
+      .info {
+        padding: var(--pad);
+        overflow: visible;
+      }
     }
   </style>
 </head>
@@ -142,29 +178,44 @@
 <body>
   <main class="page">
 
-    <img src="logo.svg" alt="logo" class="logo">
+    <h1 class="name">
+      <picture>
+        <source media="(max-width: 600px) and (orientation: portrait)" srcset="logo.svg" width="2048" height="1416">
+        <img src="name.svg" alt="ziangxue">
+      </picture>
+    </h1>
 
     <section class="info">
-
-      <div class="title">
-        <a href="https://github.com/ZiangXue" target="_blank" rel="noopener noreferrer">github&#x2197;&#xFE0E;</a><br>
-        <a href="https://www.linkedin.com/in/ziangxue/" target="_blank" rel="noopener noreferrer">linkedin&#x2197;&#xFE0E;</a><br>
-      </div>
-
-      <div class="gap"></div>
+      <ul class="links">
+        <li><a href="https://github.com/ZiangXue" target="_blank" rel="noopener noreferrer">github&#x2197;&#xFE0E;</a></li>
+        <li><a href="https://www.linkedin.com/in/ziangxue/" target="_blank" rel="noopener noreferrer">linkedin&#x2197;&#xFE0E;</a></li>
+        <li><a href="resume.pdf" target="_blank" rel="noopener noreferrer">resume&#x2197;&#xFE0E;</a></li>
+      </ul>
 
       <div class="details">
-        <div>pomona college '23, b.a.</div>
-        <div>computer science & mathematics</div>
-        <div>-</div>
-        <div>ex goldman sachs software engineer</div>
-        <div>-</div>
-        <div>ucla '28, m.s. computer science</div>
+        <p>pomona college '23, b.a.</p>
+        <p>computer science &amp; mathematics</p>
+        <p>-</p>
+        <p>ex goldman sachs software engineer</p>
+        <p>-</p>
+        <p>ucla '28, m.s. computer science</p>
       </div>
+
+      <section class="projects">
+        <h2>projects</h2>
+        <ul>
+          <li>
+            <a href="https://ziangxue.github.io/chatter/chatterlive/" target="_blank" rel="noopener noreferrer">chatterlive&#x2197;&#xFE0E;</a>
+            <p>a live map of who is talking to whom in a room, running entirely on an iphone and an ipad.</p>
+          </li>
+          <li>
+            <a href="https://github.com/ZiangXue/quizme" target="_blank" rel="noopener noreferrer">quizme&#x2197;&#xFE0E;</a>
+            <p>turns lecture slides into multiple-choice quizzes you take in the browser, using a local llm.</p>
+          </li>
+        </ul>
+      </section>
     </section>
 
   </main>
-
-
 </body>
 </html>

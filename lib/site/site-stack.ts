@@ -40,10 +40,12 @@ export class SiteStack extends cdk.Stack {
       exportName: `CloudFrontDomain-${props.envName}`,
     });
 
-    // Deploy resources
+    // Deploy resources, then clear the CloudFront cache so changes show right away
     new s3deploy.BucketDeployment(this, "DeployWebsite", {
       sources: [s3deploy.Source.asset("./resources/sites/personal")],
       destinationBucket: siteBucket,
+      distribution,
+      distributionPaths: ["/*"],
     });
   }
 }
