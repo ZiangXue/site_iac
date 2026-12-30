@@ -1,14 +1,20 @@
 name: CDK CI
 
+# Pull requests into main: build and show the plan.
+# Pushes to main (merges): build, plan, deploy after approval, clear the cache.
 on:
   push:
     branches:
-      - '**'
-    tags:
-      - '**'
+      - main
   pull_request:
     branches:
-      - '**'
+      - main
+
+# One run at a time per PR / branch. A new commit replaces a PR's running
+# check, but never interrupts a deploy that is already under way on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   AWS_ACCOUNT: "310697203246"
@@ -21,10 +27,10 @@ jobs:
       DEPLOY_ENV: staging
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -48,10 +54,10 @@ jobs:
       DEPLOY_ENV: staging
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v3
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT }}:role/cicd_deploy
           aws-region: ${{ env.AWS_REGION }}
@@ -65,19 +71,22 @@ jobs:
 
   deploy-staging:
     needs: plan-staging
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
     environment: staging
+    outputs:
+      distribution_id: ${{ steps.outputs.outputs.distribution_id }}
     env:
       DEPLOY_ENV: staging
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v3
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT }}:role/cicd_deploy
           aws-region: ${{ env.AWS_REGION }}
@@ -87,81 +96,33 @@ jobs:
         run: npm ci
 
       - name: Run CDK deploy
-        run: npx cdk deploy --all --require-approval never
+        run: npx cdk deploy --all --require-approval never --outputs-file cdk-outputs.json
 
-  build-prod:
-    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
-    runs-on: ubuntu-latest
-    env:
-      DEPLOY_ENV: prod
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - name: Read CloudFront distribution ID
+        id: outputs
+        run: |
+          id=$(jq -er '."SiteIacStack-staging".DistributionId' cdk-outputs.json)
+          echo "distribution_id=$id" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build project
-        run: npm run build
-
-      - name: Synthesize CDK
-        run: npx cdk synth
-
-  plan-prod:
-    needs: build-prod
-    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
+  invalidate-cache-staging:
+    needs: deploy-staging
     runs-on: ubuntu-latest
     permissions:
       id-token: write
-      contents: read
-    # environment: prod
-    env:
-      DEPLOY_ENV: prod
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
       - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v3
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT }}:role/cicd_deploy
           aws-region: ${{ env.AWS_REGION }}
           role-duration-seconds: 1200
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run CDK diff
-        run: npx cdk diff
-
-  deploy-prod:
-    needs: plan-prod
-    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      contents: read
-    environment: prod
-    env:
-      DEPLOY_ENV: prod
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v3
-        with:
-          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT }}:role/cicd_deploy
-          aws-region: ${{ env.AWS_REGION }}
-          role-duration-seconds: 1200
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run CDK deploy
-        run: npx cdk deploy --all --require-approval never
+      - name: Clear CloudFront cache
+        env:
+          DISTRIBUTION_ID: ${{ needs.deploy-staging.outputs.distribution_id }}
+        run: |
+          id=$(aws cloudfront create-invalidation \
+            --distribution-id "$DISTRIBUTION_ID" --paths "/*" \
+            --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed \
+            --distribution-id "$DISTRIBUTION_ID" --id "$id"

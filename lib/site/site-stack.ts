@@ -3,6 +3,7 @@ import { Construct } from "constructs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
+import * as iam from "aws-cdk-lib/aws-iam";
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
 // import * as sqs from 'aws-cdk-lib/aws-sqs';
@@ -39,6 +40,18 @@ export class SiteStack extends cdk.Stack {
       value: distribution.domainName,
       exportName: `CloudFrontDomain-${props.envName}`,
     });
+
+    // Read by the CI job that clears the CloudFront cache after a deploy
+    new cdk.CfnOutput(this, "DistributionId", {
+      value: distribution.distributionId,
+    });
+
+    // Let the CI deploy role clear this distribution's cache and wait for it
+    distribution.grant(
+      iam.Role.fromRoleName(this, "CicdDeployRole", "cicd_deploy"),
+      "cloudfront:CreateInvalidation",
+      "cloudfront:GetInvalidation",
+    );
 
     // Deploy resources
     new s3deploy.BucketDeployment(this, "DeployWebsite", {
